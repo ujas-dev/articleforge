@@ -201,7 +201,11 @@ jobs:
             fn="${fn##*/}"
             [ -f "$fn_dir/index.ts" ] || continue
             echo "Deploying $fn ..."
-            if supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt false; then
+            # No --no-verify-jwt flag: verify_jwt comes from supabase/config.toml.
+            # Passing it as a valued flag (e.g. `--no-verify-jwt false`) overrides
+            # config.toml and turns JWT verification ON, which 401s the track
+            # function's sendBeacon calls. --yes is required because CI is not a TTY.
+            if supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT_REF" --yes; then
               echo "  -> $fn deployed"
             else
               echo "::error::$fn deploy failed"

@@ -100,6 +100,7 @@ import { sitePath } from '../../../lib/site';
     normaliseCanonicalPath
   } from '../../../lib/seo-settings';
   import { absoluteUrl } from '../../../lib/site';
+  import { escapeHtml } from '../../../lib/escape';
   import { errorMessage } from '../../../lib/errors';
   import type { ArticleStatus } from '../../../lib/article-state';
   import type { SeoStrategy } from '../../../lib/seo';
@@ -458,7 +459,7 @@ import { sitePath } from '../../../lib/site';
       el('seo-meta').textContent = strategy.metaDescription;
       el('seo-h1').textContent = strategy.h1;
       el('seo-outline').innerHTML = strategy.outline
-        .map((h: string) => `<span class="inline-block rounded bg-ink-800 px-2 py-1 m-0.5 text-xs">${h}</span>`)
+        .map((h: string) => `<span class="inline-block rounded bg-ink-800 px-2 py-1 m-0.5 text-xs">${escapeHtml(h)}</span>`)
         .join('');
     })
   );

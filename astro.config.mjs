@@ -1,6 +1,5 @@
 import { defineConfig } from 'astro/config';
 import { loadEnv } from 'vite';
-import react from '@astrojs/react';
 
 /**
  * PUBLIC_SITE_URL is an ORIGIN ONLY, e.g. "https://USERNAME.github.io".
@@ -55,5 +54,5 @@ export default defineConfig({
   site: toOrigin(publicEnv.PUBLIC_SITE_URL),
   base: BASE_PATH,
   output: 'static',
-  integrations: [react(), publicEnvGuard()]
+  integrations: [publicEnvGuard()]
 });
