@@ -23,7 +23,7 @@ export function buildTrackPayload(
   if (typeof articleId !== 'string' || !UUID_RE.test(articleId)) return null;
   if (typeof eventType !== 'string') return null;
   if (!TRACK_EVENTS.includes(eventType as TrackEventType)) return null;
-  let referrer_host = '';
+  let referrer_host: string;
   try {
     referrer_host = referrer ? new URL(referrer).hostname.replace(/[^a-z0-9.-]/gi, '').slice(0, 100) : '';
   } catch (_) {

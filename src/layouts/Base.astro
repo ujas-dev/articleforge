@@ -86,7 +86,7 @@ const isCurrent = (href: string) => Astro.url.pathname === href || Astro.url.pat
     (() => {
       // Runs before first paint so there is no theme flash. Storage access is
       // guarded: a locked-down browser must not stop the theme from applying.
-      let stored = null;
+      let stored;
       try {
         stored = localStorage.getItem('af-theme');
       } catch (_) {
