@@ -1,0 +1,184 @@
+---
+import Base from '../../layouts/Base.astro';
+import { sitePath } from '../../lib/site';
+---
+<Base title="Preview" noindex>
+  <section class="max-w-4xl mx-auto">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div class="flex gap-4">
+        <a href={sitePath('/app/')} class="text-sm text-ink-400 hover:text-ink-200">&larr; Dashboard</a>
+        <a id="edit-link" href="#" class="text-sm text-ink-400 hover:text-ink-200">&larr; Edit</a>
+      </div>
+      <p class="text-xs uppercase tracking-wide text-ink-500">Preview</p>
+    </div>
+    <p id="preview-status" class="mb-4 text-sm text-ink-500" aria-live="polite">Loading preview...</p>
+    <div id="preview-shell" class="hidden">
+      <section aria-labelledby="serp-heading" class="rounded-2xl border border-ink-700 bg-ink-900/60 p-6 mb-6">
+        <h2 id="serp-heading" class="text-xs uppercase tracking-wide text-ink-500 mb-3">Google preview</h2>
+        <div class="rounded-xl bg-white p-4">
+          <p id="serp-url" class="text-xs text-slate-600 break-all"></p>
+          <p id="serp-title" class="text-lg text-blue-700 font-medium mt-1 break-words"></p>
+          <p id="serp-description" class="text-sm text-slate-700 mt-1 break-words"></p>
+        </div>
+        <p id="serp-counts" class="text-xs text-ink-500 mt-3"></p>
+      </section>
+      <section aria-labelledby="og-heading" class="rounded-2xl border border-ink-700 bg-ink-900/60 p-6 mb-6">
+        <h2 id="og-heading" class="text-xs uppercase tracking-wide text-ink-500 mb-3">Social / Open Graph preview</h2>
+        <div class="rounded-xl overflow-hidden border border-ink-700 bg-ink-800/50">
+          <img id="og-image" class="hidden w-full" alt="" />
+          <p id="og-image-empty" class="px-4 pt-4 text-xs text-ink-500">No OG image set - the site default image will be used.</p>
+          <div class="p-4">
+            <p id="og-url" class="text-xs text-ink-500 break-all"></p>
+            <p id="og-title" class="font-semibold mt-1 break-words"></p>
+            <p id="og-description" class="text-sm text-ink-400 mt-1 break-words"></p>
+          </div>
+        </div>
+      </section>
+      <div class="flex flex-wrap items-center gap-3 mb-6 text-sm text-ink-400">
+        <span id="article-status-badge" class="rounded-full border border-ink-600 px-3 py-1 text-xs font-semibold capitalize"></span>
+        <time id="preview-date" class="text-xs text-ink-500"></time>
+        <span id="preview-words" class="text-xs text-ink-500"></span>
+        <span id="preview-read-time" class="text-xs text-ink-500"></span>
+      </div>
+      <nav id="preview-toc-wrap" class="hidden rounded-2xl border border-ink-700 bg-ink-900/60 p-6 mb-6" aria-label="Table of contents">
+        <h2 class="font-display text-lg font-bold mb-3">Contents</h2>
+        <ul id="preview-toc" class="grid gap-1 text-sm"></ul>
+      </nav>
+      <article class="rounded-2xl border border-ink-700 bg-ink-900/60 p-6">
+        <h1 id="preview-h1" class="font-display text-3xl sm:text-4xl font-bold break-words"></h1>
+        <div id="preview-body" class="prose-article mt-8"></div>
+        <div id="preview-faq-wrap" class="hidden prose-article mt-10">
+          <h2 class="font-display text-2xl font-bold">FAQ</h2>
+          <div id="preview-faq"></div>
+        </div>
+      </article>
+    </div>
+  </section>
+</Base>
+<script>
+  import { requireSession } from '../../lib/auth';
+  import { getArticle } from '../../lib/articles';
+  import { sanitizeArticleHtml } from '../../lib/sanitize';
+  import { attachHeadingIds, buildArticlePreview } from '../../lib/article-preview';
+  import { escapeHtml } from '../../lib/escape';
+  import { errorMessage } from '../../lib/errors';
+  import { sitePath } from '../../lib/site';
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  const el = (id: string) => document.getElementById(id) as HTMLElement;
+  const status = (message: string) => {
+    el('preview-status').textContent = message;
+  };
+
+  /** F3: the preview is a static route, so the article id comes from ?id=. */
+  const articleIdFromQuery = () => new URLSearchParams(window.location.search).get('id') ?? '';
+
+  /** F14: every Supabase-backed start-up path reports through the live region. */
+  const boot = async (action: (session: { userId: string }) => Promise<void>) => {
+    try {
+      const session = await requireSession();
+      if (!session) {
+        console.info('[preview] no session - redirected to sign-in');
+        return;
+      }
+      await action(session);
+    } catch (error) {
+      console.error('[preview] boot failed', error);
+      status(errorMessage(error));
+    }
+  };
+
+  const load = async () => {
+    const articleId = articleIdFromQuery();
+    if (!UUID_RE.test(articleId)) {
+      status('No article selected. Open an article from the dashboard.');
+      return;
+    }
+    const article = await getArticle(articleId);
+    (el('edit-link') as HTMLAnchorElement).href = `${sitePath('/app/edit/')}?id=${encodeURIComponent(articleId)}`;
+
+    // Sanitize first so heading extraction, the toc and the rendered body all
+    // describe the exact HTML that would be published.
+    const safeHtml = sanitizeArticleHtml(article.content_html ?? '');
+    const preview = buildArticlePreview({
+      title: article.title,
+      keyword: article.keyword,
+      slug: article.slug,
+      content_html: safeHtml,
+      seo_json: article.seo_json,
+      status: article.status,
+      published_at: article.published_at,
+      created_at: article.created_at
+    });
+    const { seo } = preview;
+    const fullTitle = `${seo.title}${seo.titleSuffix}`;
+
+    el('serp-url').textContent = preview.canonicalUrl;
+    el('serp-title').textContent = fullTitle;
+    el('serp-description').textContent = seo.metaDescription;
+    el('serp-counts').textContent =
+      `Title: ${preview.titleLength} characters \u00b7 Meta description: ${preview.metaDescriptionLength} characters`;
+
+    el('og-url').textContent = preview.canonicalUrl;
+    el('og-title').textContent = fullTitle;
+    el('og-description').textContent = seo.metaDescription;
+    const ogImage = el('og-image') as HTMLImageElement;
+    if (seo.ogImage) {
+      ogImage.src = seo.ogImage;
+      ogImage.alt = fullTitle;
+      ogImage.classList.remove('hidden');
+      el('og-image-empty').classList.add('hidden');
+    } else {
+      ogImage.removeAttribute('src');
+      ogImage.classList.add('hidden');
+      el('og-image-empty').classList.remove('hidden');
+    }
+
+    el('article-status-badge').textContent = article.status;
+    const dateValue = article.published_at ?? article.created_at;
+    const dateEl = el('preview-date') as HTMLElement;
+    if (dateValue) {
+      const parsed = new Date(dateValue);
+      dateEl.setAttribute('datetime', dateValue);
+      dateEl.textContent =
+        `${article.published_at ? 'Published' : 'Created'} ` +
+        (Number.isNaN(parsed.getTime())
+          ? dateValue
+          : parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }));
+    } else {
+      dateEl.textContent = '';
+    }
+    el('preview-words').textContent = `${preview.wordCount} words`;
+    el('preview-read-time').textContent = `${preview.readingMinutes} min read`;
+
+    if (preview.toc.length > 0) {
+      el('preview-toc').innerHTML = preview.toc
+        .map(
+          (entry) =>
+            `<li${entry.level >= 3 ? ' class="pl-4"' : ''}><a href="#${escapeHtml(entry.id)}" class="hover:text-brand-300">${escapeHtml(entry.text || entry.id)}</a></li>`
+        )
+        .join('');
+      el('preview-toc-wrap').classList.remove('hidden');
+    }
+
+    el('preview-h1').textContent = seo.strategy.h1;
+    // Sanitized HTML plus slug-safe id attributes only (see article-preview.ts).
+    el('preview-body').innerHTML = attachHeadingIds(safeHtml, preview.toc);
+
+    if (seo.strategy.faq.length > 0) {
+      el('preview-faq').innerHTML = seo.strategy.faq
+        .map(
+          (entry) =>
+            `<details class="mt-4 rounded-xl border border-ink-700 bg-ink-900/60 p-4"><summary class="font-semibold cursor-pointer">${escapeHtml(entry.q)}</summary><p class="mt-2">${escapeHtml(entry.a)}</p></details>`
+        )
+        .join('');
+      el('preview-faq-wrap').classList.remove('hidden');
+    }
+
+    el('preview-shell').classList.remove('hidden');
+    status('');
+  };
+
+  void boot(load);
+</script>

@@ -59,6 +59,7 @@ export async function createArticle(input: {
   keyword: string;
   contentHtml?: string;
   templateId?: string | null;
+  seoJson?: Record<string, unknown> | null;
 }): Promise<ArticleRecord> {
   const sb = getSupabase();
   // getUser() validates the token with Supabase Auth; getSession() only reads
@@ -76,11 +77,37 @@ export async function createArticle(input: {
       keyword: input.keyword,
       content_html: input.contentHtml ?? '',
       template_id: input.templateId ?? null,
+      seo_json: input.seoJson ?? {},
       status: 'draft'
     })
     .select(ARTICLE_COLUMNS)
     .single();
   if (error) throw toFriendlyError(error, 'Create draft');
+  return data as ArticleRecord;
+}
+
+export async function duplicateArticle(source: ArticleRecord): Promise<ArticleRecord> {
+  const sb = getSupabase();
+  const { data: auth, error: authError } = await sb.auth.getUser();
+  const user = auth?.user;
+  if (authError || !user) throw new Error('Not authenticated');
+  const title = `${source.title} (copy)`;
+  const slug = await ensureUniqueSlug(title);
+  const { data, error } = await sb
+    .from('articles')
+    .insert({
+      author_id: user.id,
+      title,
+      slug,
+      keyword: source.keyword,
+      content_html: source.content_html,
+      template_id: source.template_id,
+      seo_json: source.seo_json ?? {},
+      status: 'draft'
+    })
+    .select(ARTICLE_COLUMNS)
+    .single();
+  if (error) throw toFriendlyError(error, 'Duplicate article');
   return data as ArticleRecord;
 }
 

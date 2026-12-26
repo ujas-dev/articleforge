@@ -10,6 +10,7 @@ import { sitePath } from '../../lib/site';
     </div>
     <div class="flex gap-3">
       <a href={sitePath('/app/new/')} class="rounded-xl bg-brand-400 hover:bg-brand-500 text-on-brand font-semibold px-4 py-2 transition-colors">New article</a>
+      <a href={sitePath('/app/templates/')} class="rounded-xl border border-ink-700 hover:bg-ink-800 px-4 py-2 transition-colors">Templates</a>
       <a href={sitePath('/app/settings/')} class="rounded-xl border border-ink-700 hover:bg-ink-800 px-4 py-2 transition-colors">Settings</a>
     </div>
   </section>
@@ -33,7 +34,8 @@ import { sitePath } from '../../lib/site';
 </Base>
 <script>
   import { requireSession } from '../../lib/auth';
-  import { listArticles, softDeleteArticle, changeStatus } from '../../lib/articles';
+  import { listArticles, softDeleteArticle, changeStatus, getArticle, duplicateArticle } from '../../lib/articles';
+  import { articleToHtmlDocument, articleToMarkdown, exportFilename } from '../../lib/article-export';
   import { filterArticles } from '../../lib/article-filters';
   import { errorMessage } from '../../lib/errors';
   import { escapeHtml } from '../../lib/escape';
@@ -58,6 +60,18 @@ import { sitePath } from '../../lib/site';
     } catch (error) {
       statusEl.textContent = errorMessage(error);
     }
+  };
+
+  const downloadFile = (filename: string, content: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
 
   const renderList = (done?: string) => {
@@ -94,6 +108,9 @@ import { sitePath } from '../../lib/site';
             ${a.status === 'published' ? `<a href="${sitePath(`/articles/${a.slug}/`)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">View</a>` : ''}
             ${a.status === 'published' ? `<button data-archive="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">Archive</button>` : ''}
             ${a.status === 'archived' ? `<button data-restore="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">Restore</button>` : ''}
+            <button data-duplicate="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">Duplicate</button>
+            <button data-export-md="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">Export MD</button>
+            <button data-export-html="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">Export HTML</button>
             <button data-delete="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:border-red-500 hover:text-red-600 dark:hover:border-red-400 dark:hover:text-red-400 px-3 py-1">Delete</button>
           </div>
         </div>
@@ -145,6 +162,33 @@ import { sitePath } from '../../lib/site';
       b.addEventListener('click', () => {
         const id = (b as HTMLElement).dataset.delete!;
         void run('Deleting...', 'Article deleted.', () => softDeleteArticle(id));
+      });
+    });
+    list.querySelectorAll('[data-duplicate]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = (b as HTMLElement).dataset.duplicate!;
+        void run('Duplicating...', 'Draft copied.', async () => {
+          const article = await getArticle(id);
+          await duplicateArticle(article);
+        });
+      });
+    });
+    list.querySelectorAll('[data-export-md]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = (b as HTMLElement).dataset.exportMd!;
+        void run('Exporting...', 'Exported.', async () => {
+          const article = await getArticle(id);
+          downloadFile(exportFilename(article.slug, 'md'), articleToMarkdown(article), 'text/markdown;charset=utf-8');
+        });
+      });
+    });
+    list.querySelectorAll('[data-export-html]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = (b as HTMLElement).dataset.exportHtml!;
+        void run('Exporting...', 'Exported.', async () => {
+          const article = await getArticle(id);
+          downloadFile(exportFilename(article.slug, 'html'), articleToHtmlDocument(article), 'text/html;charset=utf-8');
+        });
       });
     });
   };

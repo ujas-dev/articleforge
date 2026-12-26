@@ -1,0 +1,119 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Templates" noindex>
+  <section class="max-w-2xl mx-auto reveal">
+    <h1 class="font-display text-3xl font-bold mb-2">Templates</h1>
+    <p class="text-ink-400 text-sm mb-6">Create reusable outlines for your articles. Choose one from the template picker when starting a new draft.</p>
+    <form id="template-form" class="space-y-5">
+      <div>
+        <label for="template-name" class="block text-sm font-medium text-ink-300 mb-1">Name</label>
+        <input id="template-name" name="name" required minlength="3" maxlength="80" class="w-full rounded-xl border border-ink-700 bg-ink-900/80 px-4 py-2.5 focus:border-brand-400 focus:outline-none" />
+      </div>
+      <div>
+        <label for="template-description" class="block text-sm font-medium text-ink-300 mb-1">Description</label>
+        <input id="template-description" name="description" maxlength="200" class="w-full rounded-xl border border-ink-700 bg-ink-900/80 px-4 py-2.5 focus:border-brand-400 focus:outline-none" />
+      </div>
+      <div>
+        <label for="template-outline" class="block text-sm font-medium text-ink-300 mb-1">Headings, one per line</label>
+        <textarea id="template-outline" name="outline" required rows="8" class="w-full rounded-xl border border-ink-700 bg-ink-900/80 px-4 py-2.5 focus:border-brand-400 focus:outline-none" placeholder="Introduction&#10;Main points&#10;Conclusion"></textarea>
+      </div>
+      <button id="template-submit" type="submit" class="rounded-xl bg-brand-400 hover:bg-brand-500 text-on-brand font-semibold px-5 py-2.5 transition-colors">Create template</button>
+    </form>
+    <p id="templates-status" class="mt-4 text-sm text-ink-500" role="status" aria-live="polite"></p>
+    <h2 class="font-display text-2xl font-bold mt-10 mb-4">Your templates</h2>
+    <ul id="template-list" class="grid gap-4" aria-label="Your custom templates"></ul>
+  </section>
+</Base>
+<script>
+  import { requireSession } from '../../lib/auth';
+  import { createCustomTemplate, deleteCustomTemplate, listCustomTemplates, parseOutlineInput } from '../../lib/custom-templates';
+  import { errorMessage } from '../../lib/errors';
+  import { escapeHtml } from '../../lib/escape';
+  import type { CustomTemplate } from '../../lib/custom-templates';
+
+  const el = (id: string) => document.getElementById(id) as HTMLElement;
+  const input = (id: string) => el(id) as HTMLInputElement;
+  const status = (message: string) => {
+    el('templates-status').textContent = message;
+  };
+
+  let customTemplates: CustomTemplate[] = [];
+
+  /** F14: every Supabase-backed start-up path reports through the live region. */
+  const boot = async (action: (session: { userId: string }) => Promise<void>) => {
+    try {
+      const session = await requireSession();
+      if (!session) return;
+      await action(session);
+    } catch (error) {
+      status(errorMessage(error));
+    }
+  };
+
+  const renderList = (done?: string) => {
+    const list = el('template-list');
+    if (customTemplates.length === 0) {
+      status(done ?? 'No custom templates yet. Create your first one above.');
+      list.innerHTML = '';
+      return;
+    }
+    status(done ?? `${customTemplates.length} custom template${customTemplates.length === 1 ? '' : 's'}.`);
+    list.innerHTML = customTemplates.map((tpl) => `
+      <li class="rounded-2xl border border-ink-700 bg-ink-900/60 hover-lift p-5">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <span class="font-display text-lg font-semibold">${escapeHtml(tpl.name)}</span>
+            ${tpl.description ? `<p class="text-xs text-ink-500 mt-1">${escapeHtml(tpl.description)}</p>` : ''}
+            <ul class="mt-2 list-disc pl-5 text-sm text-ink-400">
+              ${tpl.outline.map((heading) => `<li>${escapeHtml(heading)}</li>`).join('')}
+            </ul>
+          </div>
+          <div class="flex gap-2 text-sm shrink-0">
+            <button data-delete-template="${escapeHtml(tpl.id)}" class="rounded-lg border border-ink-600 hover:border-red-500 hover:text-red-600 dark:hover:border-red-400 dark:hover:text-red-400 px-3 py-1">Delete</button>
+          </div>
+        </div>
+      </li>
+    `).join('');
+
+    list.querySelectorAll('[data-delete-template]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = (b as HTMLElement).dataset.deleteTemplate!;
+        void boot(async () => {
+          status('Deleting...');
+          await deleteCustomTemplate(id);
+          customTemplates = await listCustomTemplates();
+          renderList('Template deleted.');
+        });
+      });
+    });
+  };
+
+  const render = async () => {
+    customTemplates = await listCustomTemplates();
+    renderList();
+  };
+
+  void boot(() => render());
+
+  el('template-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    void boot(async () => {
+      const submit = el('template-submit') as HTMLButtonElement;
+      submit.disabled = true;
+      status('Saving...');
+      try {
+        await createCustomTemplate({
+          name: input('template-name').value,
+          description: input('template-description').value,
+          outline: parseOutlineInput((el('template-outline') as HTMLTextAreaElement).value)
+        });
+        (el('template-form') as HTMLFormElement).reset();
+        customTemplates = await listCustomTemplates();
+        renderList('Template created.');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  });
+</script>

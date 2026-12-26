@@ -11,10 +11,12 @@ Astro static frontend on GitHub Pages, Supabase free-tier backend.
 - Title tag, meta description, H1, H2 outline, FAQ schema, internal-link suggestions
 - Draft / publish / archive state machine with unique slug enforcement
 - Dashboard search (title, keyword, slug) and status filters, plus archive and restore actions
+- Duplicate any article as a new draft, and export articles as Markdown or standalone HTML
 - Live editor word count, reading time, and advisory content checks (title/meta length, keyword usage, heading hierarchy, image alt text, article length)
-- Built-in templates: how-to, listicle, comparison, review, FAQ
+- Article preview at `/app/preview/` showing the public page exactly as published, with Google SERP and social/Open Graph previews, table of contents, and reading stats
+- Built-in templates: how-to, listicle, comparison, review, FAQ — plus custom templates you create at `/app/templates/` and reuse in the New Article picker
 - Published pages render full SEO metadata: title, meta description, canonical, Open Graph, Twitter card, JSON-LD (Article, FAQ, Breadcrumb)
-- Privacy-first analytics: page views, scroll depth, referrer hostname. DNT/GPC honored, no PII
+- Privacy-first analytics: page views, scroll depth, referrer hostname. DNT/GPC honored, no PII. Dashboard adds per-article completion rates, scroll-depth totals, and CSV export
 - Animation-forward dark/light theme with `prefers-reduced-motion` support
 
 ## Quickstart

@@ -7,6 +7,7 @@ import { sitePath } from '../../../lib/site';
     <div class="flex items-center justify-between mb-6">
       <a href={sitePath('/app/')} class="text-sm text-ink-400 hover:text-ink-200">&larr; Dashboard</a>
       <div class="flex gap-2">
+        <a id="preview-btn" href="#" class="rounded-xl border border-ink-600 hover:bg-ink-800 px-4 py-2 text-sm">Preview</a>
         <button id="save-btn" class="rounded-xl border border-ink-600 hover:bg-ink-800 px-4 py-2 text-sm">Save draft</button>
         <button id="publish-btn" class="rounded-xl bg-brand-400 hover:bg-brand-500 text-on-brand font-semibold px-4 py-2 text-sm disabled:opacity-60" data-default-label="Publish" aria-live="polite">Publish</button>
       </div>
@@ -104,7 +105,7 @@ import { sitePath } from '../../../lib/site';
     serializeSeoOverrides,
     normaliseCanonicalPath
   } from '../../../lib/seo-settings';
-  import { absoluteUrl } from '../../../lib/site';
+  import { absoluteUrl, sitePath } from '../../../lib/site';
   import { escapeHtml } from '../../../lib/escape';
   import { errorMessage } from '../../../lib/errors';
   import type { ArticleStatus } from '../../../lib/article-state';
@@ -298,6 +299,7 @@ import { sitePath } from '../../../lib/site';
       status('No article selected. Open an article from the dashboard.');
       return;
     }
+    (el('preview-btn') as HTMLAnchorElement).href = `${sitePath('/app/preview/')}?id=${encodeURIComponent(articleId)}`;
     const article = await getArticle(articleId);
     input('title-input').value = article.title;
     input('keyword-input').value = article.keyword;

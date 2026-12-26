@@ -15,12 +15,14 @@ vi.mock('./supabase', () => ({
 import {
   ARTICLE_COLUMNS,
   createArticle,
+  duplicateArticle,
   ensureUniqueSlug,
   listArticles,
   resolveTemplateId,
   updateArticle,
   changeStatus,
-  softDeleteArticle
+  softDeleteArticle,
+  type ArticleRecord
 } from './articles';
 
 interface DbResult {
@@ -233,5 +235,76 @@ describe('listArticles / changeStatus / softDeleteArticle', () => {
     const patch = calls.update?.[0]?.[0] as Record<string, unknown>;
     expect(typeof patch.deleted_at).toBe('string');
     expect(calls.eq?.[0]).toEqual(['id', 'a1']);
+  });
+});
+
+describe('duplicateArticle', () => {
+  const source: ArticleRecord = {
+    id: 'src-1',
+    title: 'Best Running Shoes',
+    slug: 'best-running-shoes',
+    keyword: 'running shoes',
+    content_html: '<p>Hi</p>',
+    status: 'published',
+    published_at: '2026-01-01T00:00:00.000Z',
+    template_id: 'tpl-1',
+    seo_json: { description: 'Nice shoes' },
+    created_at: '2026-01-01T00:00:00.000Z'
+  };
+
+  it('inserts a draft copy with the same keyword, content, template and seo_json', async () => {
+    const [slugLookup, insertCalls] = stubQueries(
+      ok([]),
+      ok({ id: 'copy-1', status: 'draft', title: 'Best Running Shoes (copy)' })
+    );
+
+    const result = await duplicateArticle(source);
+
+    expect(mocks.getUser).toHaveBeenCalledTimes(1);
+    expect(slugLookup.eq?.[0]).toEqual(['slug', 'best-running-shoes-copy']);
+    const payload = insertCalls.insert?.[0]?.[0] as Record<string, unknown>;
+    expect(payload).toMatchObject({
+      author_id: 'user-1',
+      title: 'Best Running Shoes (copy)',
+      slug: 'best-running-shoes-copy',
+      keyword: 'running shoes',
+      content_html: '<p>Hi</p>',
+      template_id: 'tpl-1',
+      seo_json: { description: 'Nice shoes' },
+      status: 'draft'
+    });
+    expect(payload).not.toHaveProperty('published_at');
+    expect(insertCalls.select?.[0]?.[0]).toBe(ARTICLE_COLUMNS);
+    expect(result).toMatchObject({ id: 'copy-1', status: 'draft' });
+  });
+
+  it('suffixes the slug when the copy slug is already taken', async () => {
+    const [, , insertCalls] = stubQueries(
+      ok([{ id: 'other' }]),
+      ok([]),
+      ok({ id: 'copy-2', status: 'draft' })
+    );
+
+    await duplicateArticle(source);
+
+    const payload = insertCalls.insert?.[0]?.[0] as Record<string, unknown>;
+    expect(payload.slug).toBe('best-running-shoes-copy-2');
+    expect(payload.title).toBe('Best Running Shoes (copy)');
+  });
+
+  it('defaults seo_json to {} when the source has none', async () => {
+    const [, insertCalls] = stubQueries(ok([]), ok({ id: 'copy-3', status: 'draft' }));
+
+    await duplicateArticle({ ...source, seo_json: null });
+
+    const payload = insertCalls.insert?.[0]?.[0] as Record<string, unknown>;
+    expect(payload.seo_json).toEqual({});
+  });
+
+  it('refuses to insert when there is no authenticated user', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing!' } });
+
+    await expect(duplicateArticle(source)).rejects.toThrow('Not authenticated');
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 });

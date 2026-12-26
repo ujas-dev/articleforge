@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { BUILT_IN_TEMPLATES } from '../../lib/templates';
+import { sitePath } from '../../lib/site';
 ---
 <Base title="New article" noindex>
   <section class="max-w-2xl mx-auto reveal">
@@ -20,6 +21,7 @@ import { BUILT_IN_TEMPLATES } from '../../lib/templates';
           <option value="">Blank</option>
           {BUILT_IN_TEMPLATES.map((tpl) => <option value={tpl.id}>{tpl.name}</option>)}
         </select>
+        <p class="text-xs text-ink-500 mt-1">Your custom templates also appear here. <a href={sitePath('/app/templates/')} class="underline">Manage custom templates</a></p>
       </div>
       <button id="new-submit" type="submit" class="rounded-xl bg-brand-400 hover:bg-brand-500 text-on-brand font-semibold px-5 py-2.5 transition-colors">Create draft</button>
     </form>
@@ -30,12 +32,38 @@ import { BUILT_IN_TEMPLATES } from '../../lib/templates';
   import { requireSession } from '../../lib/auth';
   import { createArticle, resolveTemplateId } from '../../lib/articles';
   import { applyTemplate } from '../../lib/templates';
+  import { applyCustomTemplate, customTemplateValue, listCustomTemplates, parseCustomTemplateValue } from '../../lib/custom-templates';
+  import type { CustomTemplate } from '../../lib/custom-templates';
   import { errorMessage } from '../../lib/errors';
   import { sitePath } from '../../lib/site';
 
   const form = document.getElementById('new-form') as HTMLFormElement;
   const submit = document.getElementById('new-submit') as HTMLButtonElement;
   const status = document.getElementById('new-status') as HTMLElement;
+  const templateSelect = document.getElementById('template') as HTMLSelectElement;
+
+  let customTemplates: CustomTemplate[] = [];
+
+  /** F14: every Supabase-backed start-up path reports through the live region. */
+  const boot = async (action: (session: { userId: string }) => Promise<void>) => {
+    try {
+      const session = await requireSession();
+      if (!session) return;
+      await action(session);
+    } catch (error) {
+      status.textContent = errorMessage(error);
+    }
+  };
+
+  void boot(async () => {
+    customTemplates = await listCustomTemplates();
+    for (const tpl of customTemplates) {
+      const option = document.createElement('option');
+      option.value = customTemplateValue(tpl.id);
+      option.textContent = `${tpl.name} (custom)`;
+      templateSelect.appendChild(option);
+    }
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -48,12 +76,23 @@ import { BUILT_IN_TEMPLATES } from '../../lib/templates';
       const title = String(fd.get('title') ?? '').trim();
       const keyword = String(fd.get('keyword') ?? '').trim();
       const template = String(fd.get('template') ?? '');
-      // The seeded public.templates row is the FK target for articles.template_id (F2).
-      const templateId = await resolveTemplateId(template);
+      const customId = parseCustomTemplateValue(template);
+      let templateId: string | null;
+      let contentHtml: string;
+      if (customId) {
+        // Custom template: the row id is already the articles.template_id FK.
+        templateId = customId;
+        const custom = customTemplates.find((tpl) => tpl.id === customId);
+        contentHtml = custom ? applyCustomTemplate(custom.outline, keyword) : '';
+      } else {
+        // The seeded public.templates row is the FK target for articles.template_id (F2).
+        templateId = await resolveTemplateId(template);
+        contentHtml = template ? applyTemplate(template, keyword) : '';
+      }
       const article = await createArticle({
         title,
         keyword,
-        contentHtml: template ? applyTemplate(template, keyword) : '',
+        contentHtml,
         templateId
       });
       window.location.assign(`${sitePath('/app/edit/')}?id=${encodeURIComponent(article.id)}`);

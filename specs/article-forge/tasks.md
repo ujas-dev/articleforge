@@ -33,7 +33,7 @@ Numbered, independently-verifiable tasks. Each maps to a test proving it done.
 - [ ] T3.1 SEO strategy generator: keyword -> title tag, meta description, H1, H2/H3 outline, FAQ schema, internal link suggestions
 - [ ] T3.2 save strategy linked to article (seo_strategies table)
 - [ ] T3.3 apply strategy to article (populate article.seo_json)
-- [ ] T3.4 preview SEO metadata in editor
+- [x] T3.4 preview SEO metadata in editor
 - [ ] T3.5 TEST: keyword "best running shoes" produces non-empty title, meta desc, H1, >=3 H2s
 
 ## Phase 4 — Templates
@@ -41,7 +41,7 @@ Numbered, independently-verifiable tasks. Each maps to a test proving it done.
 - [ ] T4.1 seed default templates (how-to, listicle, comparison, review, FAQ)
 - [ ] T4.2 template picker in article create flow
 - [ ] T4.3 apply template structure to new article
-- [ ] T4.4 user can create custom templates
+- [x] T4.4 user can create custom templates
 - [ ] T4.5 TEST: selecting "listicle" template pre-fills H2 structure
 
 ## Phase 5 — Publishing & Rendering
