@@ -34,6 +34,10 @@ import { sitePath } from '../../../lib/site';
         <span id="word-count">0 words</span>
         <span id="read-time">0 min read</span>
       </div>
+      <div class="mt-4 border-t border-ink-800 pt-4">
+        <p class="text-xs uppercase tracking-wide text-ink-500 mb-2">Content checks</p>
+        <ul id="content-audit" class="grid gap-1 text-xs" aria-label="Content checks"></ul>
+      </div>
     </div>
     <section class="mt-6 rounded-2xl border border-ink-700 bg-ink-900/60 p-6" aria-labelledby="seo-panel-heading">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
@@ -90,6 +94,7 @@ import { sitePath } from '../../../lib/site';
   import { getArticle, updateArticle, changeStatus } from '../../../lib/articles';
   import { sanitizeArticleHtml } from '../../../lib/sanitize';
   import { heuristicStrategy } from '../../../lib/seo';
+  import { auditContent } from '../../../lib/content-audit';
   import { imageHtml, parseVideoEmbed, videoEmbedHtml } from '../../../lib/media';
   import {
     DEFAULT_TITLE_SUFFIX,
@@ -124,6 +129,25 @@ import { sitePath } from '../../../lib/site';
   };
   const mediaStatus = (message: string) => {
     el('media-status').textContent = message;
+  };
+
+  /** Advisory content/SEO checks rendered under the editor. */
+  const renderContentAudit = () => {
+    const audit = auditContent({
+      html: el('content').innerHTML,
+      title: input('title-input').value,
+      keyword: input('keyword-input').value,
+      metaDescription: (el('seo-description-input') as HTMLTextAreaElement).value
+    });
+    el('content-audit').innerHTML = audit.checks
+      .map(
+        (item) => `
+          <li class="flex items-start gap-2 ${item.ok ? 'text-ink-400' : 'text-brand-300'}">
+            <span aria-hidden="true">${item.ok ? '&#10003;' : '!'}</span>
+            <span><span class="font-medium">${escapeHtml(item.label)}</span> &middot; ${escapeHtml(item.detail)}</span>
+          </li>`
+      )
+      .join('');
   };
 
   /**
@@ -182,6 +206,7 @@ import { sitePath } from '../../../lib/site';
     const words = text ? text.split(/\s+/).length : 0;
     el('word-count').textContent = `${words} words`;
     el('read-time').textContent = `${Math.max(1, Math.round(words / 220))} min read`;
+    renderContentAudit();
   };
 
   /** F3: the editor is a static route, so the article id comes from ?id=. */
@@ -212,6 +237,7 @@ import { sitePath } from '../../../lib/site';
     input('seo-noindex-input').checked = values.noindex === true;
     updateSeoTitleCount();
     canonicalPreview();
+    renderContentAudit();
   };
 
   /**
@@ -231,6 +257,9 @@ import { sitePath } from '../../../lib/site';
 
   input('seo-canonical-input').addEventListener('input', canonicalPreview);
   input('seo-title-input').addEventListener('input', updateSeoTitleCount);
+  input('title-input').addEventListener('input', renderContentAudit);
+  input('keyword-input').addEventListener('input', renderContentAudit);
+  (el('seo-description-input') as HTMLTextAreaElement).addEventListener('input', renderContentAudit);
 
   /** The Edge Function is used when it answers; the shared heuristic is the fallback. */
   const generateStrategy = async (keyword: string): Promise<SeoStrategy> => {

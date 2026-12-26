@@ -10,6 +10,8 @@ Astro static frontend on GitHub Pages, Supabase free-tier backend.
 - Per-keyword SEO strategy generation (OpenAI-backed Edge Function with deterministic local fallback)
 - Title tag, meta description, H1, H2 outline, FAQ schema, internal-link suggestions
 - Draft / publish / archive state machine with unique slug enforcement
+- Dashboard search (title, keyword, slug) and status filters, plus archive and restore actions
+- Live editor word count, reading time, and advisory content checks (title/meta length, keyword usage, heading hierarchy, image alt text, article length)
 - Built-in templates: how-to, listicle, comparison, review, FAQ
 - Published pages render full SEO metadata: title, meta description, canonical, Open Graph, Twitter card, JSON-LD (Article, FAQ, Breadcrumb)
 - Privacy-first analytics: page views, scroll depth, referrer hostname. DNT/GPC honored, no PII
@@ -21,7 +23,7 @@ Astro static frontend on GitHub Pages, Supabase free-tier backend.
 2. Copy `.env.example` to `.env` and fill in your Supabase project URL and anon key
 3. `npm run dev`
 
-Node 20.3+ (see `.nvmrc`).
+Node 22.12+ (see `.nvmrc` and `package.json` engines).
 
 ## Supabase setup
 

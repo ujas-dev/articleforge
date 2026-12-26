@@ -13,20 +13,41 @@ import { sitePath } from '../../lib/site';
       <a href={sitePath('/app/settings/')} class="rounded-xl border border-ink-700 hover:bg-ink-800 px-4 py-2 transition-colors">Settings</a>
     </div>
   </section>
+  <section class="flex flex-wrap gap-3 mb-6" aria-label="Filter articles">
+    <input
+      id="article-search"
+      type="search"
+      placeholder="Search title, keyword, or slug..."
+      aria-label="Search articles by title, keyword, or slug"
+      class="flex-1 min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 px-4 py-2.5"
+    />
+    <select id="status-filter" aria-label="Filter articles by status" class="rounded-xl border border-ink-700 bg-ink-900/80 px-4 py-2.5">
+      <option value="all">All statuses</option>
+      <option value="draft">Draft</option>
+      <option value="published">Published</option>
+      <option value="archived">Archived</option>
+    </select>
+  </section>
   <p id="dashboard-status" class="text-ink-500" aria-live="polite">Loading your articles...</p>
   <ul id="article-list" class="grid gap-4" aria-label="Your articles"></ul>
 </Base>
 <script>
   import { requireSession } from '../../lib/auth';
   import { listArticles, softDeleteArticle, changeStatus } from '../../lib/articles';
+  import { filterArticles } from '../../lib/article-filters';
   import { errorMessage } from '../../lib/errors';
   import { escapeHtml } from '../../lib/escape';
   import { sitePath } from '../../lib/site';
   import type { ArticleListItem } from '../../lib/articles';
   import type { ArticleStatus } from '../../lib/article-state';
+  import type { ArticleStatusFilter } from '../../lib/article-filters';
 
   const statusEl = document.getElementById('dashboard-status') as HTMLElement;
   const list = document.getElementById('article-list') as HTMLElement;
+  const searchInput = document.getElementById('article-search') as HTMLInputElement;
+  const statusFilter = document.getElementById('status-filter') as HTMLSelectElement;
+
+  let currentArticles: ArticleListItem[] | null = null;
 
   /** F14: every Supabase-backed start-up path reports through the live region. */
   const boot = async (action: (session: { userId: string }) => Promise<void>) => {
@@ -39,21 +60,29 @@ import { sitePath } from '../../lib/site';
     }
   };
 
-  const render = async (done?: string) => {
-    let articles: ArticleListItem[];
-    try {
-      articles = await listArticles();
-    } catch (error) {
-      statusEl.textContent = errorMessage(error);
-      return;
-    }
+  const renderList = (done?: string) => {
+    if (!currentArticles) return;
+    const articles = currentArticles;
     if (articles.length === 0) {
       statusEl.textContent = done ?? 'No articles yet. Create your first one.';
       list.innerHTML = '';
       return;
     }
-    statusEl.textContent = done ?? `${articles.length} article${articles.length === 1 ? '' : 's'}.`;
-    list.innerHTML = articles.map((a) => `
+    const query = searchInput.value;
+    const status = statusFilter.value as ArticleStatusFilter;
+    const filtered = filterArticles(articles, query, status);
+    if (filtered.length === 0) {
+      statusEl.textContent = done ?? 'No articles match your filters.';
+      list.innerHTML = '';
+      return;
+    }
+    const filtering = query.trim() !== '' || status !== 'all';
+    statusEl.textContent = done ?? (
+      filtering
+        ? `${filtered.length} of ${articles.length} article${articles.length === 1 ? '' : 's'} shown.`
+        : `${articles.length} article${articles.length === 1 ? '' : 's'}.`
+    );
+    list.innerHTML = filtered.map((a) => `
       <li class="rounded-2xl border border-ink-700 bg-ink-900/60 hover-lift p-5">
         <div class="flex items-start justify-between gap-4">
           <div>
@@ -63,6 +92,8 @@ import { sitePath } from '../../lib/site';
           <div class="flex gap-2 text-sm shrink-0">
             ${a.status === 'draft' ? `<button data-publish="${escapeHtml(a.id)}" class="rounded-lg bg-brand-400 hover:bg-brand-500 text-on-brand font-semibold px-3 py-1">Publish</button>` : ''}
             ${a.status === 'published' ? `<a href="${sitePath(`/articles/${a.slug}/`)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">View</a>` : ''}
+            ${a.status === 'published' ? `<button data-archive="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">Archive</button>` : ''}
+            ${a.status === 'archived' ? `<button data-restore="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:bg-ink-800 px-3 py-1">Restore</button>` : ''}
             <button data-delete="${escapeHtml(a.id)}" class="rounded-lg border border-ink-600 hover:border-red-500 hover:text-red-600 dark:hover:border-red-400 dark:hover:text-red-400 px-3 py-1">Delete</button>
           </div>
         </div>
@@ -90,6 +121,26 @@ import { sitePath } from '../../lib/site';
         );
       });
     });
+    list.querySelectorAll('[data-archive]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = (b as HTMLElement).dataset.archive!;
+        const article = articles.find((a) => a.id === id);
+        if (!article) return;
+        void run('Archiving...', 'Article archived.', () =>
+          changeStatus(id, { status: 'published', published_at: article.published_at }, 'archived')
+        );
+      });
+    });
+    list.querySelectorAll('[data-restore]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = (b as HTMLElement).dataset.restore!;
+        const article = articles.find((a) => a.id === id);
+        if (!article) return;
+        void run('Restoring...', 'Article restored to draft.', () =>
+          changeStatus(id, { status: 'archived', published_at: null }, 'draft')
+        );
+      });
+    });
     list.querySelectorAll('[data-delete]').forEach((b) => {
       b.addEventListener('click', () => {
         const id = (b as HTMLElement).dataset.delete!;
@@ -97,5 +148,18 @@ import { sitePath } from '../../lib/site';
       });
     });
   };
+
+  const render = async (done?: string) => {
+    try {
+      currentArticles = await listArticles();
+    } catch (error) {
+      statusEl.textContent = errorMessage(error);
+      return;
+    }
+    renderList(done);
+  };
+
+  searchInput.addEventListener('input', () => renderList());
+  statusFilter.addEventListener('change', () => renderList());
   void boot(() => render());
 </script>
